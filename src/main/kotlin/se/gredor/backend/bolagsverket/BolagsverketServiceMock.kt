@@ -27,14 +27,14 @@ class BolagsverketServiceMock : BolagsverketService {
         )
     }
 
-    override fun prepareSubmission(personalNumber: String, foretagOrgnr: String): BolagsverketPreparationResponse {
+    override fun prepareSubmission(submitterPnr: String, foretagOrgnr: String): BolagsverketPreparationResponse {
         return BolagsverketPreparationResponse(
             avtalstext = "Mock avtalstext",
             avtalstextAndrad = LocalDate.of(2023, 10, 4)
         )
     }
 
-    override fun validateSubmission(personalNumber: String, foretagOrgnr: String, ixbrl: ByteArray): KontrolleraSvar {
+    override fun validateSubmission(submitterPnr: String, foretagOrgnr: String, ixbrl: ByteArray): KontrolleraSvar {
         return KontrolleraSvar()
             .orgnr(foretagOrgnr)
             .addUtfallItem(
@@ -46,15 +46,16 @@ class BolagsverketServiceMock : BolagsverketService {
     }
 
     override fun submitSubmission(
-        personalNumber: String,
+        submitterPnr: String,
+        signerPnr: String,
         foretagOrgnr: String,
         ixbrl: ByteArray,
-        aviseringEpost: String
+        aviseringEpostList: List<String>
     ): InlamningOK {
         return InlamningOK()
             .orgnr(foretagOrgnr)
-            .avsandare(personalNumber)
-            .undertecknare(personalNumber)
+            .avsandare(submitterPnr)
+            .undertecknare(signerPnr)
             .url("http://127.0.0.1")
             .handlingsinfo(
                 Handlingsinfo()

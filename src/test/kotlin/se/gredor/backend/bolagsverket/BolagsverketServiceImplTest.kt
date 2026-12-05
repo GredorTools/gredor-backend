@@ -24,8 +24,9 @@ class BolagsverketServiceImplTest {
 
     private val mockOrgnr = "5569999999"
     private val mockOrgnamn = "Testbolaget AB"
-    private val mockPnr = "198605082380"
-    private val mockEmail = "test@example.com"
+    private val mockSubmitterPnr = "198605082380"
+    private val mockSignerPnr = "195611012765"
+    private val mockEmails = listOf("test1@example.com", "test2@example.com")
 
     @Inject
     lateinit var bolagsverketService: BolagsverketService
@@ -59,7 +60,7 @@ class BolagsverketServiceImplTest {
             .rakenskapsperioder(periods)
             .foretradare(
                 listOf(
-                    Foretradare().fornamn("Test").namn("Testsson").personnummer(mockPnr).funktioner(
+                    Foretradare().fornamn("Test").namn("Testsson").personnummer(mockSubmitterPnr).funktioner(
                         listOf(
                             Funktion().kod("LE").text("styrelseledamot"),
                         )
@@ -94,7 +95,7 @@ class BolagsverketServiceImplTest {
             .rakenskapsperioder(periods)
             .foretradare(
                 listOf(
-                    Foretradare().fornamn("Test").namn("Testsson").personnummer(mockPnr).funktioner(
+                    Foretradare().fornamn("Test").namn("Testsson").personnummer(mockSubmitterPnr).funktioner(
                         listOf(
                             Funktion().kod("LE").text("styrelseledamot"),
                             Funktion().kod("VD").text("verkställande direktör")
@@ -132,7 +133,7 @@ class BolagsverketServiceImplTest {
             .rakenskapsperioder(periods)
             .foretradare(
                 listOf(
-                    Foretradare().fornamn("Ludvig").namn("Likvidator").personnummer(mockPnr).funktioner(
+                    Foretradare().fornamn("Ludvig").namn("Likvidator").personnummer(mockSubmitterPnr).funktioner(
                         listOf(
                             Funktion().kod("LI").text("likvidator")
                         )
@@ -160,7 +161,7 @@ class BolagsverketServiceImplTest {
             .avtalstextAndrad(avtalstextAndrad)
 
         // Kör och verifiera
-        val resp = bolagsverketService.prepareSubmission(mockPnr, mockOrgnr)
+        val resp = bolagsverketService.prepareSubmission(mockSubmitterPnr, mockOrgnr)
         assertEquals("Text", resp.avtalstext)
         assertEquals(avtalstextAndrad, resp.avtalstextAndrad)
     }
@@ -180,7 +181,7 @@ class BolagsverketServiceImplTest {
         )
 
         // Kör och verifiera
-        val resp = bolagsverketService.validateSubmission(mockPnr, mockOrgnr, getIxbrl())
+        val resp = bolagsverketService.validateSubmission(mockSubmitterPnr, mockOrgnr, getIxbrl())
         assertEquals(mockOrgnr, resp.orgnr)
         assertEquals(2, resp.utfall.size)
         assertEquals("1337", resp.utfall.get(0).kod)
@@ -204,18 +205,19 @@ class BolagsverketServiceImplTest {
             )
         } returns InlamningOK()
             .orgnr(mockOrgnr)
-            .avsandare(mockPnr)
-            .undertecknare(mockPnr)
+            .avsandare(mockSubmitterPnr)
+            .undertecknare(mockSignerPnr)
             .url("https://example.com")
             .handlingsinfo(
                 Handlingsinfo().idnummer("ABC123").dokumentlangd(123).sha256checksumma(ByteArray(32))
             )
 
         // Kör och verifiera
-        val resp = bolagsverketService.submitSubmission(mockPnr, mockOrgnr, getIxbrl(), mockEmail)
+        val resp =
+            bolagsverketService.submitSubmission(mockSubmitterPnr, mockSignerPnr, mockOrgnr, getIxbrl(), mockEmails)
         assertEquals(mockOrgnr, resp.orgnr)
-        assertEquals(mockPnr, resp.avsandare)
-        assertEquals(mockPnr, resp.undertecknare)
+        assertEquals(mockSubmitterPnr, resp.avsandare)
+        assertEquals(mockSignerPnr, resp.undertecknare)
         assertEquals("https://example.com", resp.url)
         assertEquals("ABC123", resp.handlingsinfo?.idnummer)
         assertEquals(123, resp.handlingsinfo?.dokumentlangd)

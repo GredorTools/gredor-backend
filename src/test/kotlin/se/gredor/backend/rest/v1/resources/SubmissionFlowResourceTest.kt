@@ -22,9 +22,10 @@ import java.util.*
 @QuarkusTest
 class SubmissionFlowResourceTest {
 
-    val mockPnr = "198605082380"
-
+    val mockSubmitterPnr = "198605082380"
+    val mockSignerPnr = "195611012765"
     val mockOrgnr = "5569999999"
+    val mockEmails = listOf("test1@example.com", "test2@example.com")
 
     @InjectMock
     lateinit var authService: AuthService
@@ -37,8 +38,8 @@ class SubmissionFlowResourceTest {
         val token = UUID.randomUUID().toString()
 
         // Mocka
-        every { authService.verifyToken(mockPnr, token) } returns true
-        every { bolagsverketService.prepareSubmission(mockPnr, mockOrgnr) } returns
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
+        every { bolagsverketService.prepareSubmission(mockSubmitterPnr, mockOrgnr) } returns
                 BolagsverketPreparationResponse(
                     avtalstext = "mockAvtalstext",
                     avtalstextAndrad = LocalDate.of(2024, 1, 1)
@@ -48,7 +49,7 @@ class SubmissionFlowResourceTest {
         val requestJson = """{"foretagOrgnr":"$mockOrgnr"}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/prepare")
@@ -62,10 +63,10 @@ class SubmissionFlowResourceTest {
         val token = UUID.randomUUID().toString()
 
         // Mocka
-        every { authService.verifyToken(mockPnr, token) } returns true
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
         every {
             bolagsverketService.validateSubmission(
-                mockPnr,
+                mockSubmitterPnr,
                 mockOrgnr,
                 getIxbrl()
             )
@@ -75,7 +76,7 @@ class SubmissionFlowResourceTest {
         val requestJson = """{"foretagOrgnr":"$mockOrgnr","ixbrl":"${getIxbrlAsBase64()}"}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/validate")
@@ -87,32 +88,146 @@ class SubmissionFlowResourceTest {
     @Test
     fun submit_returnsDataFromService() {
         val token = UUID.randomUUID().toString()
-        val aviseringEpost = "example@example.com"
 
         // Mocka
-        every { authService.verifyToken(mockPnr, token) } returns true
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
         every {
             bolagsverketService.submitSubmission(
-                mockPnr,
+                mockSubmitterPnr,
+                mockSignerPnr,
                 mockOrgnr,
                 getIxbrl(),
-                aviseringEpost
+                mockEmails
             )
-        } returns InlamningOK().orgnr(mockOrgnr).avsandare(mockPnr)
+        } returns InlamningOK().orgnr(mockOrgnr).avsandare(mockSubmitterPnr).undertecknare(mockSignerPnr)
 
         // Kör och verifiera
         val requestJson =
-            """{"foretagOrgnr":"$mockOrgnr","ixbrl":"${getIxbrlAsBase64()}","aviseringEpost":"$aviseringEpost"}"""
+            """{"foretagOrgnr":"$mockOrgnr","ixbrl":"${getIxbrlAsBase64()}","signerPnr":"$mockSignerPnr","aviseringEpostList":["${
+                mockEmails.joinToString(
+                    "\", \""
+                )
+            }"]}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/submit")
             .then()
             .statusCode(200)
             .body("orgnr", equalTo(mockOrgnr))
-            .body("avsandare", equalTo(mockPnr))
+            .body("avsandare", equalTo(mockSubmitterPnr))
+            .body("undertecknare", equalTo(mockSignerPnr))
+    }
+
+    @Test
+    fun submit_usesSubmitterAsSignerByDefault() {
+        val token = UUID.randomUUID().toString()
+
+        // Mocka
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
+        every {
+            bolagsverketService.submitSubmission(
+                mockSubmitterPnr,
+                mockSubmitterPnr,
+                mockOrgnr,
+                getIxbrl(),
+                mockEmails
+            )
+        } returns InlamningOK().orgnr(mockOrgnr).avsandare(mockSubmitterPnr).undertecknare(mockSubmitterPnr)
+
+        // Kör och verifiera
+        val requestJson =
+            """{"foretagOrgnr":"$mockOrgnr","ixbrl":"${getIxbrlAsBase64()}","aviseringEpostList":["${
+                mockEmails.joinToString(
+                    "\", \""
+                )
+            }"]}"""
+        given()
+            .contentType(MediaType.APPLICATION_JSON)
+            .cookie("personalNumber", mockSubmitterPnr)
+            .cookie("token", token)
+            .body(requestJson)
+            .post("/v1/submission-flow/submit")
+            .then()
+            .statusCode(200)
+            .body("orgnr", equalTo(mockOrgnr))
+            .body("avsandare", equalTo(mockSubmitterPnr))
+            .body("undertecknare", equalTo(mockSubmitterPnr))
+    }
+
+    @Test
+    fun submit_supportsLegacyAviseringEpost() {
+        val token = UUID.randomUUID().toString()
+        val aviseringEpost = mockEmails.first()
+
+        // Mocka
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
+        every {
+            bolagsverketService.submitSubmission(
+                mockSubmitterPnr,
+                mockSubmitterPnr,
+                mockOrgnr,
+                getIxbrl(),
+                listOf(aviseringEpost)
+            )
+        } returns InlamningOK().orgnr(mockOrgnr).avsandare(mockSubmitterPnr).undertecknare(mockSubmitterPnr)
+
+        // Kör och verifiera
+        val requestJson =
+            """{"foretagOrgnr":"$mockOrgnr","ixbrl":"${getIxbrlAsBase64()}","aviseringEpost":"$aviseringEpost"}"""
+        given()
+            .contentType(MediaType.APPLICATION_JSON)
+            .cookie("personalNumber", mockSubmitterPnr)
+            .cookie("token", token)
+            .body(requestJson)
+            .post("/v1/submission-flow/submit")
+            .then()
+            .statusCode(200)
+            .body("orgnr", equalTo(mockOrgnr))
+            .body("avsandare", equalTo(mockSubmitterPnr))
+            .body("undertecknare", equalTo(mockSubmitterPnr))
+    }
+
+    @Test
+    fun submit_rejectsNoAviseringEpostNorAviseringEpostList() {
+        val token = UUID.randomUUID().toString()
+
+        // Mocka
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
+
+        // Kör och verifiera
+        val requestJson =
+            """{"foretagOrgnr":"$mockOrgnr","ixbrl":"${getIxbrlAsBase64()}"}"""
+        given()
+            .contentType(MediaType.APPLICATION_JSON)
+            .cookie("personalNumber", mockSubmitterPnr)
+            .cookie("token", token)
+            .body(requestJson)
+            .post("/v1/submission-flow/submit")
+            .then()
+            .statusCode(400)
+    }
+
+    @Test
+    fun submit_rejectsEmptyAviseringEpostList() {
+        val token = UUID.randomUUID().toString()
+
+        // Mocka
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
+
+        // Kör och verifiera
+        val requestJson =
+            """{"foretagOrgnr":"$mockOrgnr","ixbrl":"${getIxbrlAsBase64()}","aviseringEpostList":[]}"""
+        given()
+            .contentType(MediaType.APPLICATION_JSON)
+            .cookie("personalNumber", mockSubmitterPnr)
+            .cookie("token", token)
+            .body(requestJson)
+            .post("/v1/submission-flow/submit")
+            .then()
+            .statusCode(400)
     }
 
     @Test
@@ -120,10 +235,15 @@ class SubmissionFlowResourceTest {
         val token = UUID.randomUUID().toString()
 
         // Mocka
-        every { authService.verifyToken(mockPnr, token) } returns true
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
 
         val fel = Fel().kod(9004).text("Riktigt obra")
-        every { bolagsverketService.prepareSubmission(mockPnr, mockOrgnr) } throws ClientWebApplicationException(
+        every {
+            bolagsverketService.prepareSubmission(
+                mockSubmitterPnr,
+                mockOrgnr
+            )
+        } throws ClientWebApplicationException(
             Response.status(400).type(MediaType.APPLICATION_JSON).entity(fel).build()
         )
 
@@ -131,7 +251,7 @@ class SubmissionFlowResourceTest {
         val requestJson = """{"foretagOrgnr":"$mockOrgnr"}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/prepare")
@@ -144,11 +264,16 @@ class SubmissionFlowResourceTest {
     @Test
     fun exceptionMapper_forwardsFelText_onOtherFelCodes() {
         val token = UUID.randomUUID().toString()
-        every { authService.verifyToken(mockPnr, token) } returns true
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
 
         val felText = "Exempelfel, något gick obra!"
         val fel = Fel().kod(1234).text(felText)
-        every { bolagsverketService.prepareSubmission(mockPnr, mockOrgnr) } throws ClientWebApplicationException(
+        every {
+            bolagsverketService.prepareSubmission(
+                mockSubmitterPnr,
+                mockOrgnr
+            )
+        } throws ClientWebApplicationException(
             Response.status(400).type(MediaType.APPLICATION_JSON).entity(fel).build()
         )
 
@@ -156,7 +281,7 @@ class SubmissionFlowResourceTest {
         val requestJson = """{"foretagOrgnr":"$mockOrgnr"}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/prepare")
@@ -169,10 +294,15 @@ class SubmissionFlowResourceTest {
     @Test
     fun exceptionMapper_returnsTechnicalError_onNonFelEntity() {
         val token = UUID.randomUUID().toString()
-        every { authService.verifyToken(mockPnr, token) } returns true
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
 
         // Mocka
-        every { bolagsverketService.prepareSubmission(mockPnr, mockOrgnr) } throws ClientWebApplicationException(
+        every {
+            bolagsverketService.prepareSubmission(
+                mockSubmitterPnr,
+                mockOrgnr
+            )
+        } throws ClientWebApplicationException(
             Response.status(400).type(MediaType.APPLICATION_JSON).entity(mapOf("foo" to "bar")).build()
         )
 
@@ -180,7 +310,7 @@ class SubmissionFlowResourceTest {
         val requestJson = """{"foretagOrgnr":"$mockOrgnr"}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/prepare")
@@ -195,9 +325,14 @@ class SubmissionFlowResourceTest {
         val token = UUID.randomUUID().toString()
 
         // Mocka
-        every { authService.verifyToken(mockPnr, token) } returns true
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
 
-        every { bolagsverketService.prepareSubmission(mockPnr, mockOrgnr) } throws ClientWebApplicationException(
+        every {
+            bolagsverketService.prepareSubmission(
+                mockSubmitterPnr,
+                mockOrgnr
+            )
+        } throws ClientWebApplicationException(
             Response.status(400).build()
         )
 
@@ -205,7 +340,7 @@ class SubmissionFlowResourceTest {
         val requestJson = """{"foretagOrgnr":"$mockOrgnr"}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/prepare")
@@ -220,9 +355,14 @@ class SubmissionFlowResourceTest {
         val token = UUID.randomUUID().toString()
 
         // Mocka
-        every { authService.verifyToken(mockPnr, token) } returns true
+        every { authService.verifyToken(mockSubmitterPnr, token) } returns true
 
-        every { bolagsverketService.prepareSubmission(mockPnr, mockOrgnr) } throws ClientWebApplicationException(
+        every {
+            bolagsverketService.prepareSubmission(
+                mockSubmitterPnr,
+                mockOrgnr
+            )
+        } throws ClientWebApplicationException(
             Response.status(401).build()
         )
 
@@ -230,7 +370,7 @@ class SubmissionFlowResourceTest {
         val requestJson = """{"foretagOrgnr":"$mockOrgnr"}"""
         given()
             .contentType(MediaType.APPLICATION_JSON)
-            .cookie("personalNumber", mockPnr)
+            .cookie("personalNumber", mockSubmitterPnr)
             .cookie("token", token)
             .body(requestJson)
             .post("/v1/submission-flow/prepare")
