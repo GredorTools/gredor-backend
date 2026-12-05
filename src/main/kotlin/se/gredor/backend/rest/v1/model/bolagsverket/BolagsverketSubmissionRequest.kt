@@ -13,7 +13,13 @@ class BolagsverketSubmissionRequest(
     @Poko.ReadArrayContent
     val ixbrl: ByteArray,
 
+    @Deprecated("Ersatt av aviseringEpostList")
     @field:Email
-    val aviseringEpost: String
+    val aviseringEpost: String? = null,
+
+    val aviseringEpostList: List<@Email String>? = null,
+
+    @field:Pattern(regexp = "^\\d{12}$")
+    val signerPnr: String? = null
 
 )

@@ -54,10 +54,10 @@ class BolagsverketServiceImpl : BolagsverketService {
         )
     }
 
-    override fun prepareSubmission(personalNumber: String, foretagOrgnr: String): BolagsverketPreparationResponse {
+    override fun prepareSubmission(submitterPnr: String, foretagOrgnr: String): BolagsverketPreparationResponse {
         logger.info("Preparing submission")
 
-        val skapaTokenResult = retrieveToken(personalNumber, foretagOrgnr)
+        val skapaTokenResult = retrieveToken(submitterPnr, foretagOrgnr)
 
         return BolagsverketPreparationResponse(
             avtalstext = skapaTokenResult.avtalstext,
@@ -65,10 +65,10 @@ class BolagsverketServiceImpl : BolagsverketService {
         )
     }
 
-    override fun validateSubmission(personalNumber: String, foretagOrgnr: String, ixbrl: ByteArray): KontrolleraSvar {
+    override fun validateSubmission(submitterPnr: String, foretagOrgnr: String, ixbrl: ByteArray): KontrolleraSvar {
         logger.info("Validating submission")
 
-        val skapaTokenResult = retrieveToken(personalNumber, foretagOrgnr)
+        val skapaTokenResult = retrieveToken(submitterPnr, foretagOrgnr)
 
         val kontrolleraResult = kontrollApi.kontrollera(
             getLamnaInArsredovisningApiUrl(),
@@ -81,23 +81,24 @@ class BolagsverketServiceImpl : BolagsverketService {
     }
 
     override fun submitSubmission(
-        personalNumber: String,
+        submitterPnr: String,
+        signerPnr: String,
         foretagOrgnr: String,
         ixbrl: ByteArray,
-        aviseringEpost: String
+        aviseringEpostList: List<String>
     ): InlamningOK {
         logger.info("Submitting submission")
 
-        val skapaTokenResult = retrieveToken(personalNumber, foretagOrgnr)
+        val skapaTokenResult = retrieveToken(submitterPnr, foretagOrgnr)
 
         val inlamningResult = inlamningApi.inlamning(
             getLamnaInArsredovisningApiUrl(),
             skapaTokenResult.token,
             InlamningAnrop()
-                .undertecknare(personalNumber)
+                .undertecknare(signerPnr)
                 .handling(createHandling(ixbrl))
-                .addEpostadresserItem(aviseringEpost)
-                .addKvittensepostadresserItem(aviseringEpost)
+                .epostadresser(aviseringEpostList.ifEmpty { null })
+                .kvittensepostadresser(aviseringEpostList.ifEmpty { null })
         )
 
         val inlamningId = inlamningResult?.handlingsinfo?.idnummer ?: "UNKNOWN"
